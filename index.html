@@ -151,6 +151,20 @@ html,body,button,select,input{font-family:-apple-system,BlinkMacSystemFont,"Treb
 #wl nav button{background:none;border:0;color:#dbdbdb;border-radius:28px;font-size:11px;padding:6px 14px}#wl nav span{display:block;font-size:20px}#wl nav .on{background:#333}
 #toast{position:fixed;bottom:100px;left:20px;right:20px;z-index:60;background:#eee;color:#000;border-radius:10px;padding:12px;text-align:center}
 #exitFull{background:#1f1f1fcc;color:#fff;border:0;border-radius:20px}
+/* analysis hub */
+#hubShade{display:none;position:fixed;inset:0;z-index:43}
+#hub{position:fixed;left:0;right:0;top:0;height:100%;z-index:44;display:flex;flex-direction:column;visibility:hidden;background:#1f1f1f;color:#dbdbdb;border-radius:22px 22px 0 0;transform:translateY(100%);transition:transform .25s ease,visibility .25s;box-shadow:0 -4px 20px #000a}
+#hub.open{visibility:visible}
+#hub .hh{flex:none;touch-action:none;padding:calc(12px + env(safe-area-inset-top,0px)) 18px 14px;border-bottom:1px solid #333}#hub .hh i{display:block;width:36px;height:5px;border-radius:3px;background:#777;margin:0 auto 24px}#hub h3{margin:0;font-size:22px}
+#hub .hb{flex:1;min-height:0;overscroll-behavior:contain;padding:16px 15px calc(30px + env(safe-area-inset-bottom,0px))}
+#hub .hr{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px;margin-bottom:8px}
+#hub button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:68px;padding:10px 4px;background:#2e2e2e;color:#dbdbdb;border:1px solid transparent;border-radius:12px;font-size:12px;min-width:0}
+#hub button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}#hub .o span{white-space:nowrap}
+#hub button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6}
+#hub .o{background:none;border-color:#4a4a4a}#hub .off{opacity:.4}
+#hub .broker{border:1px solid transparent;background:linear-gradient(#2e2e2e,#2e2e2e) padding-box,linear-gradient(90deg,#f0568c,#3d7bff) border-box}
+#hub .help{flex-direction:row;background:none;font-size:15px}
+#hub h4{margin:16px 8px 8px;color:#888;font-size:13px}#hub hr{border:0;border-top:1px solid #333;margin:14px -15px}
 </style>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f0f0f">
 <script>window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.ie=e;});</script>
@@ -1518,8 +1532,69 @@ function technicals(){const D=data(),c=D.c.at(-1);if(!c)return toast('No candles
 pg.onclick=e=>{if(e.target.dataset.x!==undefined)return pg.classList.remove('open');const n=e.target.dataset.i,t=e.target.dataset.t;if(n){setInd(n);e.target.classList.toggle('on');}if(t){setType(t);pg.classList.remove('open');}};
 const share=()=>chart.takeScreenshot().toBlob(async b=>{const f=new File([b],'chart.png',{type:'image/png'});try{await navigator.share({files:[f]});}catch(e){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='chart.png';a.click();}});
 const details=()=>page('Symbol details',`<h2>${MK[sym.value][0]}</h2><p>${MK[sym.value][1]}</p><p>Data: Binance</p><p>Candles loaded: ${chartCandles.length}</p>`);
-function hub(){wide('<h3>Analysis hub</h3><div class="grid">'+[['Indicators',indicators],['Bar Replay',()=>$('bRep').click()],['Alerts',()=>addAlert(chartCandles.at(-1)?.close)],['Chart type',()=>page('Chart type',['Candles','Bars','Line','Area'].map(t=>`<button class="li ${t===type?'on':''}" data-t="${t}">${t}</button>`).join(''))],['Object tree',tree],['Symbol details',details],['Technicals',technicals],['Share',share],['Colors',()=>$('colBtn').click()],['Rotate screen',rotate],['Full screen',()=>$('fullBtn').click()],['More',()=>menu('More',[press('Sync now','fetchBtn'),press('Import CSV','importBtn'),press('Export CSV','exportBtn'),press('Save workspace','wsExport'),press('Load workspace','wsImport'),press('Help','helpBtn')])]].map(([n],i)=>`<button data-hub="${i}">${n}</button>`).join('')+'</div>');
-  sheet.querySelectorAll('[data-hub]').forEach((b,i)=>b.onclick=()=>{sheet.classList.remove('open');[indicators,()=>$('bRep').click(),()=>addAlert(chartCandles.at(-1)?.close),()=>page('Chart type',['Candles','Bars','Line','Area'].map(t=>`<button class="li" data-t="${t}">${t}</button>`).join('')),tree,details,technicals,share,()=>$('colBtn').click(),rotate,()=>$('fullBtn').click(),()=>menu('More',[press('Sync now','fetchBtn'),press('Import CSV','importBtn'),press('Export CSV','exportBtn'),press('Save workspace','wsExport'),press('Load workspace','wsImport'),press('Help','helpBtn')])][i]();});}
+const hubEl=el('div','hub','<div class="hh"><i></i><h3>Analysis hub</h3></div><div class="hb"></div>'),hubShade=el('div','hubShade','');
+const hubBody=hubEl.querySelector('.hb'),hubHead=hubEl.querySelector('.hh');
+let hubY=0,hubDrag=null;
+const hubHalf=()=>Math.round(innerHeight*.33);
+function hubTo(y){hubY=y;hubEl.style.transition='';hubEl.style.transform=`translateY(${y}px)`;hubBody.style.overflowY=y===0?'auto':'hidden';if(y)hubBody.scrollTop=0;}
+function hubClose(){hubEl.classList.remove('open');hubShade.style.display='none';hubEl.style.transform='';}
+const hubStart=y=>{hubDrag={y,from:hubY,now:hubY,t:Date.now()};};
+function hubMove(y){hubDrag.now=Math.max(0,hubDrag.from+y-hubDrag.y);hubEl.style.transition='none';hubEl.style.transform=`translateY(${hubDrag.now}px)`;}
+function hubEnd(){if(!hubDrag)return;const d=hubDrag;hubDrag=null;const move=d.now-d.from,flick=Math.abs(move)>30&&Date.now()-d.t<300,stops=[0,hubHalf(),innerHeight];
+  let to=stops.reduce((m,v)=>Math.abs(v-d.now)<Math.abs(m-d.now)?v:m);
+  if(flick)to=move<0?(d.from>0?0:to):(d.from===0&&move<innerHeight*.5?hubHalf():innerHeight);
+  to===innerHeight?hubClose():hubTo(to);}
+hubHead.onpointerdown=e=>{hubHead.setPointerCapture(e.pointerId);hubStart(e.clientY);};
+hubHead.onpointermove=e=>{if(hubDrag)hubMove(e.clientY);};
+hubHead.onpointerup=hubHead.onpointercancel=hubEnd;
+let hubTouch=null;
+hubBody.addEventListener('touchstart',e=>{hubTouch=e.touches[0].clientY;},{passive:true});
+hubBody.addEventListener('touchmove',e=>{const y=e.touches[0].clientY;
+  if(!hubDrag){const dy=y-hubTouch;if(Math.abs(dy)<8||!(hubY>0||(hubBody.scrollTop<=0&&dy>0)))return;hubStart(y);}
+  e.preventDefault();hubMove(y);},{passive:false});
+hubBody.addEventListener('touchend',hubEnd);hubBody.addEventListener('touchcancel',hubEnd);
+hubShade.onclick=hubClose;
+addEventListener('resize',()=>{if(hubEl.classList.contains('open'))hubTo(hubY?hubHalf():0);});
+
+/* layouts and indicator templates, kept on this phone */
+const layName=()=>store('cl-layname','Unnamed');
+const snapshot=name=>({name,s:sym.value,tf:tfSel.value,type,ind:[...active]});
+const useInd=list=>{[...active].forEach(setInd);list.filter(n=>IND[n]).forEach(setInd);};
+function saveLayout(){const n=(prompt('Layout name:',layName())||'').trim();if(!n)return;keep('cl-layname',n);keep('cl-layouts',[...store('cl-layouts',[]).filter(x=>x.name!==n),snapshot(n)]);toast('Layout saved');}
+function openLayout(){const all=store('cl-layouts',[]);menu('Open layout',all.length?all.map(x=>[x.name,()=>{sym.value=x.s;sym.dispatchEvent(new Event('change'));tfSel.value=x.tf;tfSel.dispatchEvent(new Event('change'));setType(x.type);useInd(x.ind);keep('cl-layname',x.name);}]):[['No saved layouts yet',()=>{}]]);}
+function newLayout(){if(!confirm('Start a new layout? Indicators and compare are removed. Drawings stay.'))return;useInd([]);setType('Candles');stopCompare();keep('cl-layname','Unnamed');}
+function templates(){const all=store('cl-tpl',[]);menu('Indicator templates',[['+ Save current indicators',()=>{const n=(prompt('Template name:')||'').trim();if(n)keep('cl-tpl',[...store('cl-tpl',[]).filter(x=>x.name!==n),{name:n,ind:[...active]}]);}],...all.map(x=>[x.name,()=>useInd(x.ind)])]);}
+const chartTypes=()=>page('Chart type',['Candles','Bars','Line','Area'].map(t=>`<button class="li ${t===type?'on':''}" data-t="${t}">${t}</button>`).join(''));
+const comparePick=()=>menu('Compare',[...Object.keys(MK).filter(k=>k!==sym.value).map(k=>[MK[k][0],()=>compare(k)]),['Remove compare',stopCompare]]);
+async function publishIdea(){const text=prompt('Write your idea:');if(!text)return;chart.takeScreenshot().toBlob(async b=>{const f=new File([b],'idea.png',{type:'image/png'});try{await navigator.share({files:[f],text});}catch(e){if(e.name!=='AbortError')toast('Sharing is not supported in this browser');}});}
+
+const HI={layout:'M5 5h18v18H5z',manage:'M5 5h18v9M5 5v18h9M8 17l4-5 4 3 4-6M21 17v10M16 22h10',settings:'M9 4h10l6 10-6 10H9L3 14zM10 14a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+ new:'M23 13V5H5v18h8M8 17l4-5 4 3 4-6M21 17v10M16 22h10',save:'M9 21H8a5 5 0 0 1 0-10 7 7 0 0 1 13-1 5.500 5.500 0 0 1 0 11h-2M14 25V14M10 18l4-4 4 4',open:'M3 7h8l3 3h11v13H3zM3 13h22',
+ trade:'M3 20l8-8 5 5 9-9M7 24l8-8 5 5M18 8h7v5',ind:'M4 14l7-7 4 3 8-7M5 25v-6h5v6M12 25v-9h5v9M19 25V13h5v12',compare:'M3 14a11 11 0 1 0 22 0 11 11 0 1 0-22 0M14 9v10M9 14h10',
+ alert:'M6 15a8 8 0 1 0 16 0 8 8 0 1 0-16 0M14 11v4h-3M3 7l5-4M25 7l-5-4',replay:'M13 8L4 14l9 6zM24 8l-9 6 9 6z',tpl:'M5 5h7v7H5zM16 5h7v7h-7zM5 16h7v7H5zM16 16h7v7h-7z',
+ type:'M9 3v5M9 20v5M6 8h6v12H6zM19 7v4M19 19v3M16 11h6v8h-6z',tree:'M14 4l11 6-11 6-11-6zM3 16l11 6 11-6',info:'M3 14a11 11 0 1 0 22 0 11 11 0 1 0-22 0M14 13v7M14 8v1',
+ fin:'M5 24v-7h5v7zM11 24V11h5v13zM17 24V5h5v19z',fore:'M14 3v4M14 11v4M14 19v6M4 20l7-7 4 4 9-9M19 8h5v5',tech:'M5 22a11 11 0 1 1 18 0zM14 17l5-6',
+ idea:'M9 17a8 8 0 1 1 10 0v4H9zM10 25h8M14 8v8M10 12h8',pine:'M3 23L14 5l11 18zM7 17l5-4 3 4 6-3',share:'M8 11H5v14h18V11h-3M14 18V3M9 8l5-5 5 5',help:'M3 14a11 11 0 1 0 22 0 11 11 0 1 0-22 0M11 11a3 3 0 1 1 4 3q-1 1-1 3M14 21v.5'};
+function hub(){
+  const acts=[];
+  const btn=(icon,label,fn,off,cls='')=>{acts.push({fn,off});return `<button class="${cls}${off?' off':''}" data-h="${acts.length-1}">${IC(`<path d="${HI[icon]}"/>`)}<span>${label}</span></button>`;};
+  const row=(n,...b)=>`<div class="hr" style="--n:${n}">${b.join('')}</div>`;
+  const soon=m=>()=>toast(m),name=layName().replace(/[<>&]/g,'');
+  hubBody.innerHTML=
+    row(3,btn('layout','Layout setup',()=>menu('Layout setup',[['Full screen',()=>$('fullBtn').click()],['Rotate screen',rotate]]),0,'o'),
+      btn('manage','Manage '+name,()=>menu('Manage '+name,[['Rename and save',saveLayout],press('Sync data now','fetchBtn'),press('Import CSV','importBtn'),press('Export CSV','exportBtn'),press('Save workspace file','wsExport'),press('Load workspace file','wsImport')]),0,'o'),
+      btn('settings','Chart settings',()=>$('colBtn').click(),0,'o'))+
+    row(3,btn('new','New',newLayout,0,'o'),btn('save','Save',saveLayout,0,'o'),btn('open','Open',openLayout,0,'o'))+
+    '<hr>'+row(1,btn('trade','Trade with your broker',soon('No broker is connected to ChartLab yet'),0,'broker'))+
+    '<h4>TOOLS</h4>'+row(2,btn('ind','Indicators',indicators),btn('compare','Compare',comparePick),btn('alert','Alerts',()=>addAlert(chartCandles.at(-1)?.close)),btn('replay','Bar Replay',()=>$('bRep').click()))+
+    row(3,btn('tpl','Indicator templates',templates),btn('type','Chart type',chartTypes),btn('tree','Object Tree',tree))+
+    '<h4>INFO</h4>'+row(2,btn('info','Symbol details',details),btn('fin','Financials',soon('No financials for this market'),1),btn('fore','Forecast',soon('No forecast for this market'),1),btn('tech','Technicals',technicals))+
+    '<h4>MORE</h4>'+row(2,btn('idea','Publish idea',publishIdea),btn('pine','Pine Editor',soon('Pine Script is not available in ChartLab'),1))+
+    row(1,btn('share','Share',share))+'<hr>'+row(1,btn('help','Help Center',()=>$('helpBtn').click(),0,'help'));
+  hubBody.querySelectorAll('[data-h]').forEach(x=>x.onclick=()=>{const a=acts[x.dataset.h];if(!a.off)hubClose();a.fn();});
+  sheet.classList.remove('open');hubEl.classList.add('open');hubShade.style.display='block';hubBody.scrollTop=0;
+  hubEl.offsetHeight;hubTo(hubHalf());
+}
 $('bMore').onclick=()=>{select(null);hub();};
 
 /* watchlist home */
