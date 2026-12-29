@@ -200,17 +200,13 @@ html,body,button,select,input{font-family:-apple-system,BlinkMacSystemFont,"Treb
   </div>
 
   <div id="replaybar">
-    <button id="replayReset" title="Jump to start of data">⏮</button>
-    <button id="replayStep" title="Advance one candle">Step ▶</button>
-    <button id="replayPlay" title="Auto-play">▶ Play</button>
-    <select id="replaySpeed">
-      <option value="900">Slow</option>
-      <option value="400" selected>Normal</option>
-      <option value="120">Fast</option>
-    </select>
-    <input type="range" id="replaySlider" min="0" max="0" value="0">
-    <button id="replayFull" title="Show all loaded candles">Show All</button>
-    <span id="replayLabel">—</span>
+    <button id="rJump" aria-label="Choose start point"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M6 5v18M23 14H11M16 9l-5 5 5 5"/></svg></button>
+    <button id="replayPlay" aria-label="Play"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 6l13 8-13 8z"/></svg></button>
+    <select id="replaySpeed" aria-label="Speed"><option value="2000">0.5X</option><option value="1000" selected>1X</option><option value="333">3X</option><option value="100">10X</option></select>
+    <button id="rTf" aria-label="Interval"></button>
+    <button id="replayStep" aria-label="Next candle"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 6l12 8-12 8zM22 6v16"/></svg></button>
+    <button id="rClose" aria-label="Exit replay"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 7l14 14M21 7L7 21"/></svg></button>
+    <span hidden><button id="replayReset"></button><button id="replayFull"></button><input type="range" id="replaySlider" min="0" max="0" value="0"><span id="replayLabel"></span></span>
   </div>
 </div>
 
@@ -303,6 +299,7 @@ let currentTool = 'cursor';
 let drawTemp = null;       // in-progress drawing
 let nextId = 1;
 let replayTimer = null;
+let replayT = 0;
 
 function storeKeyBase(){ return (document.getElementById('symbolInput').value.trim().toUpperCase())+'|'+baseSel.value; }
 /* drawings belong to the market, so they show on every timeframe */
@@ -368,6 +365,7 @@ function resample(base, targetTf){
 
 function rebuildChart(keepView){
   chartCandles = resample(baseCandles, tfSel.value);
+  if(visibleCount>0&&replayT&&chartCandles.length){const i=chartCandles.findIndex(c=>c.time>replayT);visibleCount=i<0?chartCandles.length:Math.max(1,i);}
   const shown = visibleCount>0 ? chartCandles.slice(0, visibleCount) : chartCandles;
   series.setData(shown);
   if(!keepView) chart.timeScale().fitContent();
@@ -901,7 +899,7 @@ overlay.onpointerup=e=>{const pt=coordsToPoint(e);if(drawTemp&&from&&Math.hypot(
 let shown='';
 (function tick(){
   const n=visibleCount||chartCandles.length,c=chartCandles[n-1],p=chartCandles[n-2];
-  const h=({BTCUSDT:'Bitcoin / TetherUS',SOLUSDT:'Solana / TetherUS',XAUUSDT:'Gold / TetherUS',SPYUSDT:'US 500 (SPY)',QQQUSDT:'US 100 (QQQ)'}[sym.value]||MK[sym.value][1])+(c?'<br><small style="color:'+(p&&c.close<p.close?'#ef5350':'#26a69a')+'">'+c.close.toFixed(dec(c.close))+(p?'  '+(c.close-p.close).toFixed(dec(c.close))+'  '+((c.close/p.close-1)*100).toFixed(2)+'%':'')+'</small>':'');
+  const h='<span class="hl">'+MK[sym.value][2]+'</span>'+({BTCUSDT:'Bitcoin / TetherUS',SOLUSDT:'Solana / TetherUS',XAUUSDT:'Gold / TetherUS',SPYUSDT:'US 500 (SPY)',QQQUSDT:'US 100 (QQQ)'}[sym.value]||MK[sym.value][1])+(c?'<br><small style="color:'+(p&&c.close<p.close?'#ef5350':'#26a69a')+'">'+c.close.toFixed(dec(c.close))+(p?'  '+(c.close-p.close).toFixed(dec(c.close))+'  '+((c.close/p.close-1)*100).toFixed(2)+'%':'')+'</small>':'');
   if(h!==shown) head.innerHTML=shown=h;
   redrawOverlay(); requestAnimationFrame(tick);
 })();
@@ -2052,6 +2050,66 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .st{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.st button{flex:none;background:none;border:0;border-radius:8px;color:#dbdbdb;padding:9px 12px;font-size:15px}.st button.on{background:#2e2e2e}
 .sr{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #222}.sr i{width:34px;height:34px;flex:none}.sr span{flex:1;min-width:0}.sr small{display:block;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sr .ex{flex:none;text-align:right}.sr button{background:none;border:0;color:#fff;font-size:24px;width:32px}
 </style>`);
+
+/* ===== TradingView-style bar replay ===== */
+document.head.insertAdjacentHTML('beforeend',`<style>
+#tvHead .hl{display:inline-block;width:26px;height:26px;margin-right:8px;vertical-align:-7px}#tvHead .hl svg{display:block}
+body.replay #replaybar{flex-wrap:nowrap!important;justify-content:space-between;gap:4px;padding:8px 10px;background:#1f1f1f;border:0}
+#replaybar button,#replaybar select{height:46px;min-width:46px;padding:0 8px;border:0;border-radius:24px;background:#0f0f0f;color:#dbdbdb;font-size:16px;display:flex;align-items:center;justify-content:center}
+#replaybar select{appearance:none;text-align:center;text-align-last:center}#replaybar #rJump.on{background:#fff;color:#000}
+#cut{position:fixed;z-index:19;display:none;touch-action:none;overflow:hidden}
+#cut i{position:absolute;top:0;bottom:0;right:0;border-left:3px solid #2962ff;background:#0f0f0fb3}
+#cut b{position:absolute;top:40%;transform:translateX(-50%);color:#fff;font-size:30px;font-weight:400}
+#cut span{position:absolute;bottom:2px;transform:translateX(-50%);background:#2962ff;color:#fff;border-radius:6px;padding:5px 10px;white-space:nowrap;font-size:13px}
+</style>`);
+const cut=el('div','cut','<i></i><b>✂</b><span></span>');
+const playIcon=$('replayPlay').innerHTML;
+let cutI=0;
+const stopPlay=()=>{clearInterval(replayTimer);replayTimer=null;$('replayPlay').innerHTML=playIcon;};
+const show=()=>{replayT=visibleCount?chartCandles[visibleCount-1]?.time||0:0;renderReplay();};
+const endPick=()=>{cut.style.display='none';$('rJump').classList.remove('on');};
+const place=x=>{
+  const ts=chart.timeScale(),l=ts.coordinateToLogical(x);if(l==null)return;
+  cutI=Math.max(0,Math.min(chartCandles.length-1,Math.round(l)));
+  const px=ts.logicalToCoordinate(cutI),d=new Date(chartCandles[cutI].time*1000).toUTCString();
+  cut.querySelector('i').style.left=px+'px';cut.querySelector('b').style.left=px+'px';
+  const tag=cut.querySelector('span');tag.textContent='Re: '+d.slice(0,3)+' '+d.slice(5,11)+"  "+d.slice(17,22);
+  tag.style.left=Math.max(80,Math.min(cut.clientWidth-80,px))+'px';
+};
+const startPick=()=>{
+  if(!chartCandles.length)return;
+  stopPlay();setTool('cursor');visibleCount=0;show();
+  const r=chartWrap.getBoundingClientRect();
+  Object.assign(cut.style,{display:'block',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+  $('rJump').classList.add('on');place(chart.timeScale().width()*.6);
+};
+const exitReplay=()=>{stopPlay();endPick();visibleCount=0;document.body.classList.remove('replay');show();chart.timeScale().scrollToRealTime();resizeChart();};
+const cutAt=e=>place(e.clientX-cut.getBoundingClientRect().left);
+cut.onpointerdown=e=>{cut.setPointerCapture(e.pointerId);cutAt(e);};
+cut.onpointermove=e=>{if(cut.hasPointerCapture(e.pointerId))cutAt(e);};
+cut.onpointerup=e=>{cutAt(e);visibleCount=cutI+1;endPick();show();};
+$('bRep').onclick=()=>{
+  if(document.body.classList.contains('replay'))return exitReplay();
+  document.body.classList.add('replay');resizeChart();requestAnimationFrame(startPick);
+};
+$('rClose').onclick=exitReplay;
+$('rJump').onclick=()=>{if(cut.style.display==='block'){endPick();}else startPick();};
+const next=()=>{
+  if(cut.style.display==='block')return;
+  if(!visibleCount||visibleCount>=chartCandles.length)return stopPlay();
+  visibleCount++;show();
+};
+$('replayStep').onclick=next;
+const play=()=>{replayTimer=setInterval(next,+$('replaySpeed').value);$('replayPlay').textContent='❚❚';};
+$('replayPlay').onclick=()=>{
+  if(replayTimer)return stopPlay();
+  if(cut.style.display!=='block'&&visibleCount&&visibleCount<chartCandles.length)play();
+};
+$('replaySpeed').onchange=()=>{if(replayTimer){clearInterval(replayTimer);play();}};
+const rTfText=()=>$('rTf').textContent=tfSel.value;
+tfSel.addEventListener('change',()=>{rTfText();stopPlay();endPick();});rTfText();
+sym.addEventListener('change',()=>{stopPlay();endPick();});
+$('rTf').onclick=()=>{endPick();tfBtn.click();};
 }
 </script>
 <script>
