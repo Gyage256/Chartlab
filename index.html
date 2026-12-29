@@ -152,6 +152,8 @@ html,body,button,select,input{font-family:-apple-system,BlinkMacSystemFont,"Treb
 #toast{position:fixed;bottom:100px;left:20px;right:20px;z-index:60;background:#eee;color:#000;border-radius:10px;padding:12px;text-align:center}
 #exitFull{background:#1f1f1fcc;color:#fff;border:0;border-radius:20px}
 </style>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f0f0f">
+<script>window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.ie=e;});</script>
 </head>
 <body>
 <div id="app">
@@ -2217,6 +2219,7 @@ const open=async()=>{
 /* hidden door: tap "Version 1.4" five times */
 let taps=0;
 const door=()=>{const host=cm.firstElementChild;if(!host||host.querySelector('.ver'))return;
+  host.insertAdjacentHTML('beforeend','<button onclick="installApp()" style="width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#2962ff;color:#fff;font-size:15px">Install app</button>');
   host.insertAdjacentHTML('beforeend','<div class="ver" style="color:#777;font-size:11px;text-align:center;padding:10px">Version 1.4</div>');
   host.querySelector('.ver').onclick=()=>{if(++taps>=5){taps=0;cm.classList.remove('show');open();}};};
 new MutationObserver(door).observe(cm,{childList:true});door();
@@ -2239,6 +2242,24 @@ new MutationObserver(door).observe(cm,{childList:true});door();
   }
   run(lib); run(document.getElementById('main').textContent);
 })();
+</script>
+<script>
+{
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const bar=document.createElement('div');
+bar.style.cssText='display:none;position:fixed;top:8px;left:8px;right:8px;z-index:70;background:#1f1f1f;color:#fff;border:1px solid #444;border-radius:14px;padding:12px;font:15px sans-serif;align-items:center;gap:10px';
+bar.innerHTML='<img src="icon-192.png" width="40" height="40" style="border-radius:9px"><span style="flex:1">Install ChartLab on your phone</span><button style="background:#2962ff;color:#fff;border:0;border-radius:16px;padding:9px 14px">Install</button><button style="background:none;border:0;color:#aaa;font-size:18px">✕</button>';
+document.body.appendChild(bar);
+const [go,no]=bar.querySelectorAll('button');
+window.installApp=async()=>{
+  if(installed()){alert('ChartLab is already installed.');return;}
+  if(window.ie){const e=window.ie;window.ie=null;e.prompt();if((await e.userChoice).outcome==='accepted')bar.style.display='none';return;}
+  alert(/iphone|ipad/i.test(navigator.userAgent)?'In Safari, tap Share, then "Add to Home Screen".':'Open your browser menu (⋮), then tap "Install app" or "Add to Home screen".');
+};
+go.onclick=window.installApp;no.onclick=()=>bar.style.display='none';
+if(!installed())setTimeout(()=>bar.style.display='flex',2500);
+window.addEventListener('appinstalled',()=>bar.style.display='none');
+}
 </script>
 </body>
 </html>
