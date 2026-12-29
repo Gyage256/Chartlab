@@ -200,13 +200,17 @@ html,body,button,select,input{font-family:-apple-system,BlinkMacSystemFont,"Treb
   </div>
 
   <div id="replaybar">
-    <button id="rJump" aria-label="Choose start point"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M6 5v18M23 14H11M16 9l-5 5 5 5"/></svg></button>
-    <button id="replayPlay" aria-label="Play"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 6l13 8-13 8z"/></svg></button>
-    <select id="replaySpeed" aria-label="Speed"><option value="2000">0.5X</option><option value="1000" selected>1X</option><option value="333">3X</option><option value="100">10X</option></select>
-    <button id="rTf" aria-label="Interval"></button>
-    <button id="replayStep" aria-label="Next candle"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 6l12 8-12 8zM22 6v16"/></svg></button>
-    <button id="rClose" aria-label="Exit replay"><svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 7l14 14M21 7L7 21"/></svg></button>
-    <span hidden><button id="replayReset"></button><button id="replayFull"></button><input type="range" id="replaySlider" min="0" max="0" value="0"><span id="replayLabel"></span></span>
+    <button id="replayReset" title="Jump to start of data">⏮</button>
+    <button id="replayStep" title="Advance one candle">Step ▶</button>
+    <button id="replayPlay" title="Auto-play">▶ Play</button>
+    <select id="replaySpeed">
+      <option value="900">Slow</option>
+      <option value="400" selected>Normal</option>
+      <option value="120">Fast</option>
+    </select>
+    <input type="range" id="replaySlider" min="0" max="0" value="0">
+    <button id="replayFull" title="Show all loaded candles">Show All</button>
+    <span id="replayLabel">—</span>
   </div>
 </div>
 
@@ -299,7 +303,6 @@ let currentTool = 'cursor';
 let drawTemp = null;       // in-progress drawing
 let nextId = 1;
 let replayTimer = null;
-let replayT = 0;
 
 function storeKeyBase(){ return (document.getElementById('symbolInput').value.trim().toUpperCase())+'|'+baseSel.value; }
 /* drawings belong to the market, so they show on every timeframe */
@@ -365,10 +368,9 @@ function resample(base, targetTf){
 
 function rebuildChart(keepView){
   chartCandles = resample(baseCandles, tfSel.value);
-  if(visibleCount>0&&replayT&&chartCandles.length){const i=chartCandles.findIndex(c=>c.time>replayT);visibleCount=i<0?chartCandles.length:Math.max(1,i);}
   const shown = visibleCount>0 ? chartCandles.slice(0, visibleCount) : chartCandles;
   series.setData(shown);
-  if(!keepView) chart.timeScale().fitContent();
+  if(!keepView) chart.timeScale().setVisibleLogicalRange({from:shown.length-80,to:shown.length+8});
   document.getElementById('replaySlider').max = Math.max(0, chartCandles.length-1);
   document.getElementById('replaySlider').value = visibleCount>0 ? visibleCount-1 : chartCandles.length-1;
   updateReplayLabel();
@@ -899,7 +901,13 @@ overlay.onpointerup=e=>{const pt=coordsToPoint(e);if(drawTemp&&from&&Math.hypot(
 let shown='';
 (function tick(){
   const n=visibleCount||chartCandles.length,c=chartCandles[n-1],p=chartCandles[n-2];
-  const h='<span class="hl">'+MK[sym.value][2]+'</span>'+({BTCUSDT:'Bitcoin / TetherUS',SOLUSDT:'Solana / TetherUS',XAUUSDT:'Gold / TetherUS',SPYUSDT:'US 500 (SPY)',QQQUSDT:'US 100 (QQQ)'}[sym.value]||MK[sym.value][1])+(c?'<br><small style="color:'+(p&&c.close<p.close?'#ef5350':'#26a69a')+'">'+c.close.toFixed(dec(c.close))+(p?'  '+(c.close-p.close).toFixed(dec(c.close))+'  '+((c.close/p.close-1)*100).toFixed(2)+'%':'')+'</small>':'');
+  let h='';try{
+    const name={BTCUSDT:'Bitcoin / TetherUS',SOLUSDT:'Solana / TetherUS',XAUUSDT:'Gold / TetherUS',SPYUSDT:'US 500 (SPY)',QQQUSDT:'US 100 (QQQ)'}[sym.value]||MK[sym.value][1];
+    h='<div class="hr"><i>'+MK[sym.value][2]+'</i><b>'+name+' · '+tfSel.value+'</b></div>';
+    if(c){const d=dec(c.close),col=p&&c.close<p.close?'#f23645':'#089981',v=x=>'<em style="color:'+col+'">'+x.toFixed(d)+'</em>';
+      h+='<small>O'+v(c.open)+' H'+v(c.high)+' L'+v(c.low)+' C'+v(c.close)+'</small>';
+      if(p){const g=c.close-p.close,sg=g<0?'':'+';h+='<small><em style="color:'+col+'">'+sg+g.toFixed(d)+' ('+sg+(g/p.close*100).toFixed(2)+'%)</em></small>';}}
+  }catch(e){}
   if(h!==shown) head.innerHTML=shown=h;
   redrawOverlay(); requestAnimationFrame(tick);
 })();
@@ -2050,66 +2058,94 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 .st{display:flex;gap:6px;overflow-x:auto;padding:8px 0}.st button{flex:none;background:none;border:0;border-radius:8px;color:#dbdbdb;padding:9px 12px;font-size:15px}.st button.on{background:#2e2e2e}
 .sr{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #222}.sr i{width:34px;height:34px;flex:none}.sr span{flex:1;min-width:0}.sr small{display:block;color:#888;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sr .ex{flex:none;text-align:right}.sr button{background:none;border:0;color:#fff;font-size:24px;width:32px}
 </style>`);
+}
 
-/* ===== TradingView-style bar replay ===== */
+/* ===== v13: TradingView-style replay + symbol header ===== */
+{
 document.head.insertAdjacentHTML('beforeend',`<style>
-#tvHead .hl{display:inline-block;width:26px;height:26px;margin-right:8px;vertical-align:-7px}#tvHead .hl svg{display:block}
-body.replay #replaybar{flex-wrap:nowrap!important;justify-content:space-between;gap:4px;padding:8px 10px;background:#1f1f1f;border:0}
-#replaybar button,#replaybar select{height:46px;min-width:46px;padding:0 8px;border:0;border-radius:24px;background:#0f0f0f;color:#dbdbdb;font-size:16px;display:flex;align-items:center;justify-content:center}
-#replaybar select{appearance:none;text-align:center;text-align-last:center}#replaybar #rJump.on{background:#fff;color:#000}
-#cut{position:fixed;z-index:19;display:none;touch-action:none;overflow:hidden}
-#cut i{position:absolute;top:0;bottom:0;right:0;border-left:3px solid #2962ff;background:#0f0f0fb3}
-#cut b{position:absolute;top:40%;transform:translateX(-50%);color:#fff;font-size:30px;font-weight:400}
-#cut span{position:absolute;bottom:2px;transform:translateX(-50%);background:#2962ff;color:#fff;border-radius:6px;padding:5px 10px;white-space:nowrap;font-size:13px}
+#tvHead{display:block!important;z-index:9;text-shadow:0 0 4px #000}
+#tvHead .hr{display:flex;align-items:center;gap:8px}#tvHead .hr i{width:24px;height:24px}#tvHead b{font-weight:500}
+#tvHead small{display:block;margin-top:2px}#tvHead em{font-style:normal;margin-right:4px}
+body.replay #replaybar{flex-wrap:nowrap!important;justify-content:space-between;background:#0f0f0f;border:0;border-radius:26px;margin:6px 8px 0;padding:6px}
+#replaybar button{height:42px;min-width:46px;border:0;border-radius:22px;background:#2e2e2e;font-size:16px}
+#replaybar button.on{background:#fff;color:#000}
+#replaySlider,#replayLabel{display:none}
+#trade{display:none;position:absolute;left:8px;right:8px;bottom:32px;z-index:8;background:#2e2e2ef2;border-radius:30px;padding:6px;gap:6px;align-items:center}
+body.replay #trade{display:flex}body.replay #rst{bottom:100px}
+#trade button{flex:1;height:40px;border:0;border-radius:20px;background:none;color:#fff;font-size:15px}
+#trade input{width:46px;height:40px;border:0;border-radius:20px;background:#1f1f1f;color:#fff;text-align:center;font-size:16px}
+#pnl{position:absolute;top:-22px;left:12px;font-size:12px;white-space:nowrap;text-shadow:0 0 4px #000}
+#pick{display:none;position:fixed;z-index:19;touch-action:none;overflow:hidden}
+#pick div{position:absolute;top:0;bottom:0;right:0;border-left:2px solid #2962ff;background:#0f0f0f99}
+#pick span{position:absolute;bottom:4px;transform:translateX(-50%);background:#2962ff;color:#fff;border-radius:6px;padding:4px 8px;font-size:12px;white-space:nowrap}
+#pick p{position:absolute;bottom:34px;left:0;right:0;text-align:center;margin:0;color:#fff;font-size:13px}
 </style>`);
-const cut=el('div','cut','<i></i><b>✂</b><span></span>');
-const playIcon=$('replayPlay').innerHTML;
-let cutI=0;
-const stopPlay=()=>{clearInterval(replayTimer);replayTimer=null;$('replayPlay').innerHTML=playIcon;};
-const show=()=>{replayT=visibleCount?chartCandles[visibleCount-1]?.time||0:0;renderReplay();};
-const endPick=()=>{cut.style.display='none';$('rJump').classList.remove('on');};
-const place=x=>{
-  const ts=chart.timeScale(),l=ts.coordinateToLogical(x);if(l==null)return;
-  cutI=Math.max(0,Math.min(chartCandles.length-1,Math.round(l)));
-  const px=ts.logicalToCoordinate(cutI),d=new Date(chartCandles[cutI].time*1000).toUTCString();
-  cut.querySelector('i').style.left=px+'px';cut.querySelector('b').style.left=px+'px';
-  const tag=cut.querySelector('span');tag.textContent='Re: '+d.slice(0,3)+' '+d.slice(5,11)+"  "+d.slice(17,22);
-  tag.style.left=Math.max(80,Math.min(cut.clientWidth-80,px))+'px';
+const rb=$('replaybar');
+rb.innerHTML='<button id="rSel" title="Choose start">|←</button><button id="rPlay">▶</button><button id="rSpd">1X</button><button id="rTf"></button><button id="rNext" title="Next candle">▶|</button><button id="rX" title="Exit replay">✕</button><input type="range" id="replaySlider"><span id="replayLabel"></span>';
+const trade=el('div','trade','<span id="pnl"></span><button id="tSell" style="background:#8c2f38">Sell</button><input id="tQty" type="number" value="1" min="0"><button id="tBuy" style="background:#1e47a8">Buy</button><button id="tFlat">Flatten</button>');
+chartWrap.appendChild(trade);
+trade.addEventListener('pointerdown',e=>e.stopPropagation());
+const pick=el('div','pick','<div><span></span></div><p>Slide to a candle, then lift your finger</p>');
+const line=pick.firstChild,tag=line.firstChild;
+let rtime=0,speed=1,pos=0,avg=0,done=0,entry=null,idx=0;
+const price=()=>chartCandles[(visibleCount||chartCandles.length)-1]?.close;
+const pnl=()=>{
+  const open=pos?(price()-avg)*pos:0;
+  $('pnl').textContent=(pos?(pos>0?'Long ':'Short ')+Math.abs(pos)+' @ '+avg.toFixed(dec(avg)):'No position')+'  |  P/L '+(done+open).toFixed(2);
 };
-const startPick=()=>{
-  if(!chartCandles.length)return;
-  stopPlay();setTool('cursor');visibleCount=0;show();
-  const r=chartWrap.getBoundingClientRect();
-  Object.assign(cut.style,{display:'block',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
-  $('rJump').classList.add('on');place(chart.timeScale().width()*.6);
+const line0=()=>{if(entry){series.removePriceLine(entry);entry=null;}if(pos)entry=series.createPriceLine({price:avg,color:pos>0?'#2962ff':'#f23645',title:pos>0?'Long':'Short'});};
+const order=q=>{
+  const p=price();if(!visibleCount||p==null){toast('Choose a start candle first');return;}
+  if(!q)return;
+  if(pos*q<0){const n=Math.min(Math.abs(q),Math.abs(pos));done+=(p-avg)*n*Math.sign(pos);}
+  const next=+(pos+q).toFixed(8);
+  if(!next)avg=0;else if(pos*next<=0)avg=p;else if(pos*q>0)avg=(avg*Math.abs(pos)+p*Math.abs(q))/Math.abs(next);
+  pos=next;line0();pnl();
 };
-const exitReplay=()=>{stopPlay();endPick();visibleCount=0;document.body.classList.remove('replay');show();chart.timeScale().scrollToRealTime();resizeChart();};
-const cutAt=e=>place(e.clientX-cut.getBoundingClientRect().left);
-cut.onpointerdown=e=>{cut.setPointerCapture(e.pointerId);cutAt(e);};
-cut.onpointermove=e=>{if(cut.hasPointerCapture(e.pointerId))cutAt(e);};
-cut.onpointerup=e=>{cutAt(e);visibleCount=cutI+1;endPick();show();};
-$('bRep').onclick=()=>{
-  if(document.body.classList.contains('replay'))return exitReplay();
-  document.body.classList.add('replay');resizeChart();requestAnimationFrame(startPick);
+$('tBuy').onclick=()=>order(Math.abs(+$('tQty').value));
+$('tSell').onclick=()=>order(-Math.abs(+$('tQty').value));
+$('tFlat').onclick=()=>order(-pos);
+const pause=()=>{clearInterval(replayTimer);replayTimer=null;$('rPlay').textContent='▶';};
+const show=()=>{renderReplay();rtime=chartCandles[visibleCount-1]?.time||0;pnl();};
+const next=()=>{if(!visibleCount||visibleCount>=chartCandles.length){pause();return;}visibleCount++;show();};
+const play=()=>{clearInterval(replayTimer);replayTimer=setInterval(next,1000/speed);$('rPlay').textContent='❚❚';};
+const clearTrades=()=>{pos=avg=done=0;line0();pnl();};
+const choose=()=>{
+  if(!chartCandles.length){toast('No candles yet');return;}
+  pause();clearTrades();visibleCount=0;renderReplay();
+  document.body.classList.add('replay');$('rSel').classList.add('on');$('rTf').textContent=tfSel.value;
+  setTimeout(()=>{resizeChart();const r=chartWrap.getBoundingClientRect();
+    Object.assign(pick.style,{display:'block',left:r.left+'px',top:r.top+'px',width:chart.timeScale().width()+'px',height:r.height+'px'});
+    move(r.left+chart.timeScale().width()/2);},60);
 };
-$('rClose').onclick=exitReplay;
-$('rJump').onclick=()=>{if(cut.style.display==='block'){endPick();}else startPick();};
-const next=()=>{
-  if(cut.style.display==='block')return;
-  if(!visibleCount||visibleCount>=chartCandles.length)return stopPlay();
-  visibleCount++;show();
+const closePick=()=>{pick.style.display='none';$('rSel').classList.remove('on');};
+const move=cx=>{
+  const ts=chart.timeScale(),l=ts.coordinateToLogical(cx-pick.getBoundingClientRect().left);if(l==null)return;
+  idx=Math.max(1,Math.min(chartCandles.length-1,Math.round(l)));
+  const x=ts.logicalToCoordinate(idx);line.style.left=x+'px';
+  tag.textContent=new Date(chartCandles[idx].time*1000).toUTCString().slice(0,22);
 };
-$('replayStep').onclick=next;
-const play=()=>{replayTimer=setInterval(next,+$('replaySpeed').value);$('replayPlay').textContent='❚❚';};
-$('replayPlay').onclick=()=>{
-  if(replayTimer)return stopPlay();
-  if(cut.style.display!=='block'&&visibleCount&&visibleCount<chartCandles.length)play();
-};
-$('replaySpeed').onchange=()=>{if(replayTimer){clearInterval(replayTimer);play();}};
-const rTfText=()=>$('rTf').textContent=tfSel.value;
-tfSel.addEventListener('change',()=>{rTfText();stopPlay();endPick();});rTfText();
-sym.addEventListener('change',()=>{stopPlay();endPick();});
-$('rTf').onclick=()=>{endPick();tfBtn.click();};
+pick.onpointerdown=e=>{pick.setPointerCapture(e.pointerId);move(e.clientX);};
+pick.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')move(e.clientX);};
+pick.onpointerup=()=>{closePick();visibleCount=idx+1;show();chart.timeScale().setVisibleLogicalRange({from:visibleCount-60,to:visibleCount+20});};
+const exit=()=>{pause();closePick();clearTrades();visibleCount=0;document.body.classList.remove('replay');rebuildChart(true);setTimeout(()=>{resizeChart();resetView();},60);};
+$('bRep').onclick=()=>document.body.classList.contains('replay')?exit():choose();
+$('rX').onclick=exit;
+$('rSel').onclick=choose;
+$('rPlay').onclick=()=>{if(!visibleCount)return;replayTimer?pause():play();};
+$('rNext').onclick=()=>{pause();next();};
+$('rSpd').onclick=()=>{const a=[.5,1,3,10];speed=a[(a.indexOf(speed)+1)%4];$('rSpd').textContent=speed+'X';if(replayTimer)play();};
+$('rTf').onclick=()=>$('bTf').click();
+sym.addEventListener('change',()=>{if(document.body.classList.contains('replay')){pause();closePick();clearTrades();visibleCount=0;document.body.classList.remove('replay');}});
+/* keep the same moment in time when the timeframe changes */
+tfSel.addEventListener('change',()=>{
+  $('rTf').textContent=tfSel.value;
+  if(!document.body.classList.contains('replay'))return;
+  pause();
+  if(!visibleCount){choose();return;}
+  const t=rtime;
+  setTimeout(()=>{chartCandles=resample(baseCandles,tfSel.value);visibleCount=Math.max(1,chartCandles.filter(c=>c.time<=t).length);renderReplay();resetView();pnl();},150);
+});
 }
 </script>
 <script>
