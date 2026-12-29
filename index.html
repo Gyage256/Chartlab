@@ -2147,6 +2147,80 @@ tfSel.addEventListener('change',()=>{
   setTimeout(()=>{chartCandles=resample(baseCandles,tfSel.value);visibleCount=Math.max(1,chartCandles.filter(c=>c.time<=t).length);renderReplay();resetView();pnl();},150);
 });
 }
+
+/* ===== v14: locked signals, opened from the bottom of Colors ===== */
+{
+const PUB={kty:'EC',crv:'P-256',x:'R5HdU_Ye1v2sWb9vKIN3VPIIyHcO5N1zqesRamb2qtQ',y:'ZlQmbhHPdEmYgjMu7sX2R4m2LPEYMIiWXxBCByJI9rg'};
+const ALG={name:'ECDSA',namedCurve:'P-256'},SIG={name:'ECDSA',hash:'SHA-256'},enc=t=>new TextEncoder().encode(t);
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+const unb=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const keep2=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);}catch(e){}};
+const read=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+let dev=read('cl-dev');if(!dev){dev=b64(crypto.getRandomValues(new Uint8Array(6)));keep2('cl-dev',dev);}
+const today=()=>Math.floor(Date.now()/864e5);
+const check=async code=>{try{const [exp,sg]=code.split('.');
+  const key=await crypto.subtle.importKey('jwk',PUB,ALG,false,['verify']);
+  return +exp>=today()&&await crypto.subtle.verify(SIG,key,unb(sg),enc(dev+'|'+exp))?+exp:0;}catch(e){return 0;}};
+const sign=async(d,msg)=>{const key=await crypto.subtle.importKey('jwk',{...PUB,d},ALG,false,['sign']);return b64(await crypto.subtle.sign(SIG,key,enc(msg)));};
+const isAdmin=async d=>{try{const key=await crypto.subtle.importKey('jwk',PUB,ALG,false,['verify']);return await crypto.subtle.verify(SIG,key,unb(await sign(d,'admin')),enc('admin'));}catch(e){return false;}};
+
+const box=el('div','vip','');
+box.style.cssText='display:none;position:fixed;inset:0;z-index:60;background:#0f0f0f;color:#dbdbdb;overflow:auto;padding:16px';
+document.head.insertAdjacentHTML('beforeend','<style>#vip input{width:100%;box-sizing:border-box;margin:6px 0;padding:12px;border-radius:10px;border:1px solid #444;background:#1f1f1f;color:#fff}#vip button{padding:11px 16px;margin:4px 6px 4px 0;border:0;border-radius:10px;background:#2962ff;color:#fff}#vip section{background:#1f1f1f;border-radius:14px;padding:12px;margin:10px 0;line-height:1.6}#vip small{color:#999}</style>');
+
+const analyse=c=>{
+  const ema=n=>{let e=c[0].close;return c.map(k=>e+=(k.close-e)*2/(n+1));};
+  const f=ema(20),sl=ema(50);let up=0,dn=0,atr=0,prev=0,open=null,win=0,all=0,last;
+  c.forEach((k,i)=>{
+    if(!i)return;const q=c[i-1].close,g=k.close-q;
+    up+=(Math.max(g,0)-up)/14;dn+=(Math.max(-g,0)-dn)/14;
+    atr+=(Math.max(k.high-k.low,Math.abs(k.high-q),Math.abs(k.low-q))-atr)/14;
+    const rsi=100-100/(1+up/(dn||1e-9));
+    const side=f[i]>sl[i]&&k.close>f[i]&&rsi>50&&rsi<70?1:f[i]<sl[i]&&k.close<f[i]&&rsi<50&&rsi>30?-1:0;
+    if(open){const lost=open.s>0?k.low<=open.stop:k.high>=open.stop,hit=open.s>0?k.high>=open.tp:k.low<=open.tp;if(lost||hit){all++;if(!lost)win++;open=null;}}
+    if(i>60&&side&&side!==prev&&!open)open={s:side,stop:k.close-side*1.5*atr,tp:k.close+side*3*atr};
+    prev=side;last={side,rsi,atr,price:k.close,trend:f[i]>sl[i]?'up':'down'};
+  });
+  return {...last,win,all};
+};
+const signals=async()=>{
+  const out=$('vOut'),m=sym.value;out.innerHTML='<section>Reading the market…</section>';
+  const cards=await Promise.all([['1h','1 hour'],['4h','4 hour'],['1d','Daily']].map(async([iv,n])=>{
+    try{
+      let c;try{c=await klines(m,iv,'');}catch(e){c=await idbGet('candles',m+'|'+iv);}
+      c=(c||[]).filter(k=>k.time+TF_MIN[iv]*60<=Date.now()/1000);
+      if(c.length<100)return '<section><b>'+n+'</b><br>Not enough candles. Connect and try again.</section>';
+      const a=analyse(c),d=dec(a.price),x=v=>v.toFixed(d),old=Date.now()/1000-c.at(-1).time>TF_MIN[iv]*180;
+      return '<section><b>'+n+': <span style="color:'+['#f23645','#dbdbdb','#089981'][a.side+1]+'">'+['SELL','WAIT','BUY'][a.side+1]+'</span></b><br>'+
+        (a.side?'Entry '+x(a.price)+'<br>Stop loss '+x(a.price-a.side*1.5*a.atr)+'<br>Take profit '+x(a.price+a.side*3*a.atr):'No clear setup at '+x(a.price))+
+        '<br><small>Trend '+a.trend+', RSI '+a.rsi.toFixed(0)+'. Past test: '+a.win+' of '+a.all+' trades hit profit first (34% or more needed before fees).'+(old?' Old data.':'')+'</small></section>';
+    }catch(e){return '<section><b>'+n+'</b><br>Could not load.</section>';}
+  }));
+  out.innerHTML=cards.join('')+'<small>Rule-based analysis (EMA, RSI, ATR) on closed candles. Not financial advice; you can lose money.</small>';
+};
+const open=async()=>{
+  box.style.display='block';
+  const d=read('cl-own'),admin=d&&await isAdmin(d),exp=await check(read('cl-code')||'');
+  box.innerHTML='<button id="vClose">Close</button><h3>Advanced analysis · '+MK[sym.value][0]+'</h3>'+
+    (admin||exp?'<div id="vOut"></div><button id="vRun">Refresh</button>':'<p>Send this device ID to the owner to get your code: <b style="user-select:all">'+dev+'</b></p><input id="vCode" placeholder="Access code"><button id="vGo">Unlock</button>')+
+    (admin?'<section><b>Owner: make a code</b><input id="vDev" placeholder="Subscriber device ID"><input id="vDays" type="number" value="30" placeholder="Days"><button id="vMake">Create code</button><input id="vNew" readonly><button id="vLock">Sign out owner</button></section>':'');
+  $('vClose').onclick=()=>box.style.display='none';
+  if(admin||exp){signals();$('vRun').onclick=signals;}
+  else $('vGo').onclick=async()=>{const v=$('vCode').value.trim();
+    if(await isAdmin(v))keep2('cl-own',v);else if(await check(v))keep2('cl-code',v);else{toast('Code is wrong or expired');return;}open();};
+  if(admin){
+    $('vMake').onclick=async()=>{const id=$('vDev').value.trim(),days=+$('vDays').value;if(!id||!(days>0)){toast('Enter device ID and days');return;}
+      const e=today()+Math.floor(days);$('vNew').value=e+'.'+await sign(d,id+'|'+e);$('vNew').select();navigator.clipboard?.writeText($('vNew').value).catch(()=>{});};
+    $('vLock').onclick=()=>{keep2('cl-own',null);open();};
+  }
+};
+/* hidden door: tap "Version 1.4" five times */
+let taps=0;
+const door=()=>{const host=cm.firstElementChild;if(!host||host.querySelector('.ver'))return;
+  host.insertAdjacentHTML('beforeend','<div class="ver" style="color:#777;font-size:11px;text-align:center;padding:10px">Version 1.4</div>');
+  host.querySelector('.ver').onclick=()=>{if(++taps>=5){taps=0;cm.classList.remove('show');open();}};};
+new MutationObserver(door).observe(cm,{childList:true});door();
+}
 </script>
 <script>
 (async()=>{
