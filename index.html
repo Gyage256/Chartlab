@@ -1744,7 +1744,8 @@ const register=({s,f})=>{
 };
 mine.forEach(register);
 const box=el('div','addBox','');
-box.style.cssText='position:fixed;inset:0;z-index:999;background:#000;color:#dbdbdb;display:none;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 0';
+box.id='consent';
+    box.style.cssText='position:fixed;inset:0;z-index:999;background:#000;color:#dbdbdb;display:none;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 0';
 box.innerHTML='<div class="sh"><button>←</button><input placeholder="Search"></div><div class="st">'+['All','Spot','Futures','Gold &amp; indices'].map((t,i)=>`<button data-t="${i}" class="${i?'':'on'}">${t}</button>`).join('')+'</div><div style="overflow-y:auto;flex:1"></div>';
 let st=0;box.querySelector('.st').onclick=e=>{const t=e.target.dataset.t;if(t==null)return;st=+t;box.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x.dataset.t===t));show();};
 const inp=box.querySelector('input'),done=box.querySelector('.sh button'),out=box.lastElementChild;
@@ -2242,7 +2243,8 @@ const sign=async(d,msg)=>{const key=await crypto.subtle.importKey('jwk',{...PUB,
 const isAdmin=async d=>{try{const key=await crypto.subtle.importKey('jwk',PUB,ALG,false,['verify']);return await crypto.subtle.verify(SIG,key,unb(await sign(d,'admin')),enc('admin'));}catch(e){return false;}};
 
 const box=el('div','vip','');
-box.style.cssText='display:none;position:fixed;inset:0;z-index:60;background:#0f0f0f;color:#dbdbdb;overflow:auto;padding:16px';
+box.id='consent';
+    box.style.cssText='display:none;position:fixed;inset:0;z-index:60;background:#0f0f0f;color:#dbdbdb;overflow:auto;padding:16px';
 document.head.insertAdjacentHTML('beforeend','<style>#vip input{width:100%;box-sizing:border-box;margin:6px 0;padding:12px;border-radius:10px;border:1px solid #444;background:#1f1f1f;color:#fff}#vip button{padding:11px 16px;margin:4px 6px 4px 0;border:0;border-radius:10px;background:#2962ff;color:#fff}#vip section{background:#1f1f1f;border-radius:14px;padding:12px;margin:10px 0;line-height:1.6}#vip small{color:#999}</style>');
 
 const analyse=c=>{
@@ -2334,6 +2336,18 @@ window.installApp=async()=>{
 go.onclick=window.installApp;no.onclick=()=>bar.style.display='none';
 if(!installed())setTimeout(()=>bar.style.display='flex',2500);
 window.addEventListener('appinstalled',()=>bar.style.display='none');
+}
+</script>
+<script data-goatcounter="https://kabaka.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<script>
+{
+/* GoatCounter events: menu taps and markets viewed */
+const hit=name=>window.goatcounter?.count?.({path:name,title:name,event:true});
+document.addEventListener('click',e=>{const b=e.target.closest('#hub button,#bDraw,#bRep,#bMore');if(!b)return;
+  const name={bDraw:'Drawing tools',bRep:'Bar Replay',bMore:'Three dots menu'}[b.id]||b.textContent.trim();
+  hit('Tap: '+(name.startsWith('Manage')?'Manage layout':name));},true);
+document.addEventListener('change',e=>{if(e.target.id!=='symbolInput'&&e.target.id!=='tfSel')return;
+  const m=document.getElementById('symbolInput');hit('View: '+m.selectedOptions[0].textContent+' '+document.getElementById('tfSel').value);},true);
 }
 </script>
 </body>
